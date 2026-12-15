@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+test-account.json
+data/
+wiki/
+qdrant-classic/
+qdrant-pipnn/
+rebuild-results.json
+results*.json
+!results/
+*.log

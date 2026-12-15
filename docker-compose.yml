@@ -1,0 +1,18 @@
+# two identical Qdrant servers; the only difference is the PiPNN flag
+services:
+  classic:
+    image: qdrant/qdrant:v1.20.3
+    container_name: owui-q-classic
+    ports: ["127.0.0.1:6401:6333"]
+    volumes: ["./qdrant-classic:/qdrant/storage"]
+    environment:
+      QDRANT__LOG_LEVEL: DEBUG  # so the log says which builder ran
+      QDRANT__FEATURE_FLAGS__PIPNN_GRAPH_BUILDING: "false"
+  pipnn:
+    image: qdrant/qdrant:v1.20.3
+    container_name: owui-q-pipnn
+    ports: ["127.0.0.1:6402:6333"]
+    volumes: ["./qdrant-pipnn:/qdrant/storage"]
+    environment:
+      QDRANT__LOG_LEVEL: DEBUG
+      QDRANT__FEATURE_FLAGS__PIPNN_GRAPH_BUILDING: "true"

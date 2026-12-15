@@ -1,0 +1,18 @@
+[
+ {
+  "builder": "classic",
+  "points": 172358,
+  "build_s": 20.870795625000028,
+  "recall@10": 0.9965,
+  "graph_log": "x::hnsw_index::hnsw::build::hnsw_builder: Finish main graph in time 2.612086501s with HNSW",
+  "run": 0
+ },
+ {
+  "builder": "pipnn",
+  "points": 172358,
+  "build_s": 12.734314208995784,
+  "recall@10": 0.9925,
+  "graph_log": ":hnsw_index::hnsw::build::pipnn_builder: Finish main graph in time 738.135583ms with PiPNN",
+  "run": 0
+ }
+]

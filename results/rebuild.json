@@ -1,0 +1,50 @@
+[
+ {
+  "builder": "classic",
+  "points": 172358,
+  "build_s": 55.57720508299826,
+  "recall@10": 0.996,
+  "graph_log": "x::hnsw_index::hnsw::build::hnsw_builder: Finish main graph in time 5.244088419s with HNSW",
+  "run": 0
+ },
+ {
+  "builder": "pipnn",
+  "points": 172358,
+  "build_s": 11.013453040999593,
+  "recall@10": 0.9965,
+  "graph_log": "x::hnsw_index::hnsw::build::pipnn_builder: Finish main graph in time 371.7935ms with PiPNN",
+  "run": 0
+ },
+ {
+  "builder": "classic",
+  "points": 172358,
+  "build_s": 21.590473375006695,
+  "recall@10": 0.999,
+  "graph_log": "x::hnsw_index::hnsw::build::hnsw_builder: Finish main graph in time 2.554675459s with HNSW",
+  "run": 1
+ },
+ {
+  "builder": "pipnn",
+  "points": 172358,
+  "build_s": 14.601460916994256,
+  "recall@10": 0.995,
+  "graph_log": ":hnsw_index::hnsw::build::pipnn_builder: Finish main graph in time 631.160501ms with PiPNN",
+  "run": 1
+ },
+ {
+  "builder": "classic",
+  "points": 172358,
+  "build_s": 20.773323959001573,
+  "recall@10": 0.9965,
+  "graph_log": "x::hnsw_index::hnsw::build::hnsw_builder: Finish main graph in time 2.491502542s with HNSW",
+  "run": 2
+ },
+ {
+  "builder": "pipnn",
+  "points": 172358,
+  "build_s": 10.466995417009457,
+  "recall@10": 0.9965,
+  "graph_log": "ex::hnsw_index::hnsw::build::pipnn_builder: Finish main graph in time 419.565ms with PiPNN",
+  "run": 2
+ }
+]

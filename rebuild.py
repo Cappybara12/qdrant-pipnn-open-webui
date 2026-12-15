@@ -1,0 +1,84 @@
+"""Time how long Qdrant takes to rebuild an Open WebUI knowledge base's index: classic HNSW vs PiPNN.
+
+  python rebuild.py <kb_collection> [runs]
+
+Copies the knowledge collection Open WebUI built on the classic server (:6401), vectors and
+payloads as they are, into a fresh collection on each server with indexing paused, then turns
+indexing on and times until the collection is green. This is what happens when you move a
+knowledge base to a new Qdrant server or change its HNSW settings. Embedding is not part of it.
+Runs alternate classic/PiPNN so drift hits both. Results go to rebuild-results.json.
+"""
+import json, os, statistics, subprocess, sys, time
+from pathlib import Path
+import numpy as np
+from qdrant_client import QdrantClient, models
+
+HERE = Path(__file__).parent
+SRC = sys.argv[1]
+RUNS = int(sys.argv[2]) if len(sys.argv) > 2 else 3
+SERVERS = {"classic": ("http://localhost:6401", "owui-q-classic"), "pipnn": ("http://localhost:6402", "owui-q-pipnn")}
+src = QdrantClient(url=SERVERS["classic"][0], check_compatibility=False, timeout=600)
+info = src.get_collection(SRC)
+params, hnsw = info.config.params.vectors, info.config.hnsw_config
+
+# read the knowledge base once
+ids, pages, pays, off = [], [], [], None
+while True:
+    pts, off = src.scroll(SRC, limit=5000, offset=off, with_vectors=True, with_payload=True)
+    ids += [p.id for p in pts]; pays += [p.payload for p in pts]
+    pages.append(np.asarray([p.vector for p in pts], dtype=np.float32))
+    if off is None:
+        break
+n = len(ids)
+assert n == info.points_count, (n, info.points_count)
+print(f"{SRC}: {n} points, {params.size}-dim, m={hnsw.m}, ef_construct={hnsw.ef_construct}", flush=True)
+
+# 200 real chunks as queries; exact neighbours by brute force for recall
+V = np.vstack(pages); del pages
+X = V / np.linalg.norm(V, axis=1, keepdims=True)
+rng = np.random.default_rng(0)
+qi = rng.choice(n, 200, replace=False)
+truth = [set(np.asarray(ids, dtype=object)[np.argpartition(-(X @ X[i]), 10)[:10]]) for i in qi]
+
+
+def run(name):
+    url, container = SERVERS[name]
+    c = QdrantClient(url=url, check_compatibility=False, timeout=600)
+    dst = SRC if name == "pipnn" else SRC + "-rebuild"  # pipnn copy keeps Open WebUI's name, so the app can use it
+    if c.collection_exists(dst):
+        c.delete_collection(dst)
+    c.create_collection(dst, vectors_config=models.VectorParams(size=params.size, distance=params.distance),
+                        hnsw_config=models.HnswConfigDiff(m=hnsw.m, ef_construct=hnsw.ef_construct),
+                        optimizers_config=models.OptimizersConfigDiff(indexing_threshold=0))
+    for i in range(0, n, 1000):
+        c.upsert(dst, models.Batch(ids=ids[i:i + 1000], vectors=V[i:i + 1000], payloads=pays[i:i + 1000]), wait=True)
+    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+    t0 = time.perf_counter()
+    c.update_collection(dst, optimizers_config=models.OptimizersConfigDiff(indexing_threshold=10_000))
+    while True:
+        ci = c.get_collection(dst)
+        if ci.status == models.CollectionStatus.GREEN and (ci.indexed_vectors_count or 0) >= n:
+            break
+        time.sleep(0.2)
+    build = time.perf_counter() - t0
+    logs = subprocess.run(["docker", "logs", "--since", since, container], capture_output=True, text=True)
+    graph = [l for l in (logs.stdout + logs.stderr).splitlines() if "Finish main graph" in l]
+    used = all("with PiPNN" in l for l in graph) and bool(graph)
+    assert used == (name == "pipnn"), f"{name}: log says {graph[:2]}"
+    hits = sum(len({p.id for p in c.query_points(dst, query=V[i].tolist(), limit=10, with_payload=False,
+                                                 search_params=models.SearchParams(hnsw_ef=128)).points} & t)
+               for i, t in zip(qi, truth))
+    return {"builder": name, "points": n, "build_s": build, "recall@10": hits / 2000, "graph_log": graph[-1][-90:]}
+
+
+out, results = HERE / os.environ.get("OUT", "rebuild-results.json"), []
+for r in range(RUNS):
+    for name in ("classic", "pipnn"):
+        res = run(name) | {"run": r}
+        results.append(res)
+        out.write_text(json.dumps(results, indent=1))
+        print(f"run {r} {name:7s} build={res['build_s']:.1f}s recall@10={res['recall@10']:.3f}", flush=True)
+for name in ("classic", "pipnn"):
+    xs = [x for x in results if x["builder"] == name]
+    print(f"{name:7s} median build {statistics.median(x['build_s'] for x in xs):.1f}s, "
+          f"recall@10 {statistics.median(x['recall@10'] for x in xs):.3f}")
