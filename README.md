@@ -4,6 +4,8 @@ Qdrant 1.20.1 added PiPNN, a new way to build its search index. I wanted to know
 part of Simple English Wikipedia into [Open WebUI](https://github.com/open-webui/open-webui), rebuilt the index with
 the classic builder and with PiPNN, and timed both.
 
+▶️ **Watch the video (7 min):** [Qdrant PiPNN vs HNSW: 2x Faster Indexing on a Real App](https://youtu.be/JKZWbN6MVQc)
+
 This is my own independent test, not an official Qdrant or Open WebUI project.
 
 ## Results
