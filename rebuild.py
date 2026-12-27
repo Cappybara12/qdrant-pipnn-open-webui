@@ -52,7 +52,9 @@ def run(name):
                         optimizers_config=models.OptimizersConfigDiff(indexing_threshold=0))
     for i in range(0, n, 1000):
         c.upsert(dst, models.Batch(ids=ids[i:i + 1000], vectors=V[i:i + 1000], payloads=pays[i:i + 1000]), wait=True)
-    since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+    # RFC3339 UTC: docker reads a zone-less timestamp as local time, which on a non-UTC host
+    # pushes the window into the past and lets old "Finish main graph" lines back in
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     t0 = time.perf_counter()
     c.update_collection(dst, optimizers_config=models.OptimizersConfigDiff(indexing_threshold=10_000))
     while True:
