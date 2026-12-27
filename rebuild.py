@@ -20,6 +20,9 @@ SERVERS = {"classic": ("http://localhost:6401", "owui-q-classic"), "pipnn": ("ht
 src = QdrantClient(url=SERVERS["classic"][0], check_compatibility=False, timeout=600)
 info = src.get_collection(SRC)
 params, hnsw = info.config.params.vectors, info.config.hnsw_config
+# 0 means "derive the segment count from this machine's CPU count", which makes a rerun on
+# other hardware incomparable; pin the layout the source collection actually has
+segments = info.config.optimizer_config.default_segment_number or info.segments_count
 
 # read the knowledge base once
 ids, pages, pays, off = [], [], [], None
@@ -31,7 +34,8 @@ while True:
         break
 n = len(ids)
 assert n == info.points_count, (n, info.points_count)
-print(f"{SRC}: {n} points, {params.size}-dim, m={hnsw.m}, ef_construct={hnsw.ef_construct}", flush=True)
+print(f"{SRC}: {n} points, {params.size}-dim, m={hnsw.m}, ef_construct={hnsw.ef_construct}, segments={segments}",
+      flush=True)
 
 # 200 real chunks as queries; exact neighbours by brute force for recall
 V = np.vstack(pages); del pages
@@ -62,7 +66,13 @@ def run(name):
         c.delete_collection(dst)
     c.create_collection(dst, vectors_config=models.VectorParams(size=params.size, distance=params.distance),
                         hnsw_config=models.HnswConfigDiff(m=hnsw.m, ef_construct=hnsw.ef_construct),
-                        optimizers_config=models.OptimizersConfigDiff(indexing_threshold=0))
+                        optimizers_config=models.OptimizersConfigDiff(indexing_threshold=0,
+                                                                       default_segment_number=segments))
+    # Open WebUI creates these two keyword payload indexes on every collection it owns
+    # (open_webui/retrieval/vector/dbs/qdrant.py, _create_collection), so a real migration
+    # pays for them; without them the timed rebuild is missing that work
+    for field in ("metadata.hash", "metadata.file_id"):
+        c.create_payload_index(dst, field_name=field, field_schema=models.PayloadSchemaType.KEYWORD, wait=True)
     for i in range(0, n, 1000):
         c.upsert(dst, models.Batch(ids=ids[i:i + 1000], vectors=V[i:i + 1000], payloads=pays[i:i + 1000]), wait=True)
     # RFC3339 UTC: docker reads a zone-less timestamp as local time, which on a non-UTC host
@@ -92,6 +102,7 @@ def run(name):
     times = graph_times(graph)
     # one graph build per segment: the sum is the graph work, build_s is the whole rebuild
     return {"builder": name, "points": n, "build_s": build, "recall@10": hits / 2000,
+            "default_segment_number": segments,
             "graph_segments": len(times), "segment_build_s": times, "graph_total_s": sum(times),
             "graph_log": graph[-1][-90:]}
 
