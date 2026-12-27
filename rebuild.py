@@ -8,7 +8,7 @@ indexing on and times until the collection is green. This is what happens when y
 knowledge base to a new Qdrant server or change its HNSW settings. Embedding is not part of it.
 Runs alternate classic/PiPNN so drift hits both. Results go to rebuild-results.json.
 """
-import json, os, statistics, subprocess, sys, time
+import json, os, re, statistics, subprocess, sys, time
 from pathlib import Path
 import numpy as np
 from qdrant_client import QdrantClient, models
@@ -40,6 +40,8 @@ rng = np.random.default_rng(0)
 qi = rng.choice(n, 200, replace=False)
 truth = [set(np.asarray(ids, dtype=object)[np.argpartition(-(X @ X[i]), 10)[:10]]) for i in qi]
 
+GRAPH_RE = re.compile(r"Finish main graph in time ([\d.]+)(ns|µs|us|ms|s) with (\w+)")
+
 
 def run(name):
     url, container = SERVERS[name]
@@ -65,8 +67,14 @@ def run(name):
     build = time.perf_counter() - t0
     logs = subprocess.run(["docker", "logs", "--since", since, container], capture_output=True, text=True)
     graph = [l for l in (logs.stdout + logs.stderr).splitlines() if "Finish main graph" in l]
-    used = all("with PiPNN" in l for l in graph) and bool(graph)
-    assert used == (name == "pipnn"), f"{name}: log says {graph[:2]}"
+    # an empty log used to satisfy the classic side: all() is True over nothing, so used was
+    # False and the assertion passed without a single graph line
+    assert graph, f"{name}: no 'Finish main graph' line since {since}; the rebuild did not log a build"
+    # take the builder from the log line rather than from how it was switched on: the 1.20.x
+    # feature flag and 1.21's indexing_algorithm both end up naming the builder here
+    expected = "PiPNN" if name == "pipnn" else "HNSW"
+    builders = {m.group(3) for m in (GRAPH_RE.search(l) for l in graph) if m}
+    assert builders == {expected}, f"{name}: expected {expected} graph builds, log says {graph[:2]}"
     hits = sum(len({p.id for p in c.query_points(dst, query=V[i].tolist(), limit=10, with_payload=False,
                                                  search_params=models.SearchParams(hnsw_ef=128)).points} & t)
                for i, t in zip(qi, truth))
