@@ -41,6 +41,17 @@ qi = rng.choice(n, 200, replace=False)
 truth = [set(np.asarray(ids, dtype=object)[np.argpartition(-(X @ X[i]), 10)[:10]]) for i in qi]
 
 GRAPH_RE = re.compile(r"Finish main graph in time ([\d.]+)(ns|µs|us|ms|s) with (\w+)")
+UNITS = {"ns": 1e-9, "µs": 1e-6, "us": 1e-6, "ms": 1e-3, "s": 1.0}
+
+
+def graph_times(lines):
+    """Build time of every main-graph segment in the log window, in seconds."""
+    out = []
+    for line in lines:
+        m = GRAPH_RE.search(line)
+        if m:
+            out.append(float(m.group(1)) * UNITS[m.group(2)])
+    return out
 
 
 def run(name):
@@ -78,7 +89,11 @@ def run(name):
     hits = sum(len({p.id for p in c.query_points(dst, query=V[i].tolist(), limit=10, with_payload=False,
                                                  search_params=models.SearchParams(hnsw_ef=128)).points} & t)
                for i, t in zip(qi, truth))
-    return {"builder": name, "points": n, "build_s": build, "recall@10": hits / 2000, "graph_log": graph[-1][-90:]}
+    times = graph_times(graph)
+    # one graph build per segment: the sum is the graph work, build_s is the whole rebuild
+    return {"builder": name, "points": n, "build_s": build, "recall@10": hits / 2000,
+            "graph_segments": len(times), "segment_build_s": times, "graph_total_s": sum(times),
+            "graph_log": graph[-1][-90:]}
 
 
 out, results = HERE / os.environ.get("OUT", "rebuild-results.json"), []
