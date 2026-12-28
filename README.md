@@ -6,6 +6,8 @@ the classic builder and with PiPNN, and timed both.
 
 ▶️ **Watch the video (7 min):** [Qdrant PiPNN vs HNSW: 2x Faster Indexing on a Real App](https://youtu.be/JKZWbN6MVQc)
 
+▶️ **Follow-up on a cloud server (10 min):** [Qdrant's PiPNN Is 4x Faster. So Why Did I Only Get 2x?](https://youtu.be/Pw4mm5Q4PgM)
+
 This is my own independent test, not an official Qdrant or Open WebUI project.
 
 ## Results
